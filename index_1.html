@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<title>ROMAC EPP Vision — Detección de Elementos de Protección Personal</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+  :root{
+    --bg:#0d1117;          /* acero nocturno */
+    --panel:#161d27;
+    --line:#26303d;
+    --txt:#e8edf3;
+    --muted:#8b98a8;
+    --naranja:#ff7a1a;     /* naranja seguridad industrial */
+    --ok:#2fd07a;
+    --alerta:#ff3b4d;
+    --ambar:#ffc53d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{background:var(--bg);color:var(--txt);font-family:'IBM Plex Sans',system-ui,sans-serif;min-height:100dvh;display:flex;flex-direction:column}
+  h1,h2,.disp{font-family:'Chakra Petch',sans-serif;text-transform:uppercase;letter-spacing:.06em}
+
+  header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .logo{width:34px;height:34px;border:2px solid var(--naranja);border-radius:6px;display:grid;place-items:center;font-family:'Chakra Petch';font-weight:700;color:var(--naranja);font-size:13px}
+  header h1{font-size:15px;font-weight:700}
+  header small{display:block;color:var(--muted);font-size:10px;letter-spacing:.14em;font-weight:500}
+
+  main{flex:1;display:flex;flex-direction:column;padding:14px;gap:14px;max-width:560px;width:100%;margin:0 auto}
+
+  /* ---- Config ---- */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h2{font-size:12px;color:var(--naranja);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  .card h2::after{content:"";flex:1;height:1px;background:var(--line)}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px;font-weight:500}
+  input[type=text],input[type=password]{width:100%;background:#0b0f14;border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:11px 12px;font-size:14px;font-family:inherit}
+  input:focus{outline:2px solid var(--naranja);outline-offset:-1px;border-color:var(--naranja)}
+  .row{display:flex;gap:10px;align-items:center}
+  input[type=range]{flex:1;accent-color:var(--naranja)}
+  .rangeval{font-family:'Chakra Petch';font-size:13px;color:var(--naranja);min-width:42px;text-align:right}
+  .hint{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
+  .hint a{color:var(--naranja)}
+
+  button{font-family:'Chakra Petch',sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.08em;border:none;border-radius:10px;cursor:pointer;padding:14px;font-size:14px}
+  .btn-primary{width:100%;margin-top:16px;background:var(--naranja);color:#14100b}
+  .btn-primary:active{transform:scale(.98)}
+  .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--muted);padding:9px 14px;font-size:11px}
+
+  /* ---- Cámara ---- */
+  #stage{position:relative;border-radius:12px;overflow:hidden;background:#000;border:1px solid var(--line);display:none}
+  video{width:100%;display:block}
+  #overlay{position:absolute;inset:0;width:100%;height:100%}
+
+  /* Semáforo de cumplimiento */
+  #veredicto{display:none;border-radius:12px;padding:14px 16px;text-align:center;border:1px solid var(--line)}
+  #veredicto .disp{font-size:20px;font-weight:700}
+  #veredicto .sub{font-size:11px;color:var(--muted);margin-top:3px;letter-spacing:.1em;text-transform:uppercase}
+  .v-espera{background:var(--panel)}
+  .v-espera .disp{color:var(--muted)}
+  .v-ok{background:rgba(47,208,122,.1);border-color:var(--ok)!important}
+  .v-ok .disp{color:var(--ok)}
+  .v-mal{background:rgba(255,59,77,.12);border-color:var(--alerta)!important;animation:pulso 1s infinite}
+  .v-mal .disp{color:var(--alerta)}
+  @keyframes pulso{50%{box-shadow:0 0 0 5px rgba(255,59,77,.15)}}
+
+  #detalle{display:none;flex-wrap:wrap;gap:8px}
+  .chip{font-family:'Chakra Petch';font-size:11px;letter-spacing:.05em;padding:6px 10px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+  .chip.ok{border-color:var(--ok);color:var(--ok)}
+  .chip.mal{border-color:var(--alerta);color:var(--alerta)}
+
+  #barra{display:none;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted)}
+  #estado-msg{color:var(--ambar);font-size:12px;text-align:center;min-height:16px}
+  footer{text-align:center;padding:10px;color:var(--muted);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">R</div>
+  <div>
+    <h1>EPP Vision</h1>
+    <small>ROMAC · Seguridad Industrial 4.0</small>
+  </div>
+</header>
+
+<main>
+  <!-- Configuración -->
+  <section class="card" id="config">
+    <h2>Conexión al modelo</h2>
+    <label>API Key de Roboflow</label>
+    <input type="password" id="apikey" placeholder="Ej: aB3xY...">
+    <label>Modelo / versión</label>
+    <input type="text" id="modelo" placeholder="Ej: ppe-detection-abcde/3">
+    <label>Confianza mínima</label>
+    <div class="row">
+      <input type="range" id="conf" min="10" max="90" value="45">
+      <span class="rangeval" id="confval">45%</span>
+    </div>
+    <p class="hint">Crea una cuenta gratuita en <a href="https://universe.roboflow.com" target="_blank">Roboflow Universe</a>, busca un dataset de "PPE detection" (casco, chaleco, gafas), entrena el modelo y copia aquí tu API key y el ID del modelo (workspace/versión).</p>
+    <button class="btn-primary" id="btn-iniciar">▶ Iniciar inspección</button>
+    <p id="estado-msg"></p>
+  </section>
+
+  <!-- Veredicto -->
+  <div id="veredicto" class="v-espera">
+    <div class="disp" id="v-texto">En espera…</div>
+    <div class="sub" id="v-sub">Apunte la cámara al operario</div>
+  </div>
+
+  <!-- Cámara + detecciones -->
+  <div id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <div id="detalle"></div>
+
+  <div id="barra">
+    <span id="stats">— ms · — fps</span>
+    <button class="btn-ghost" id="btn-parar">■ Detener</button>
+  </div>
+</main>
+
+<footer>ROMAC Automatización y Maquinaria S.A.S.</footer>
+
+<script>
+/* =========================================================
+   ROMAC EPP Vision — detección de EPP con YOLO (Roboflow)
+   Flujo: cámara → frame JPEG → API detect.roboflow.com →
+   dibujar cajas → veredicto CUMPLE / NO CUMPLE
+   ========================================================= */
+
+const $ = id => document.getElementById(id);
+const video = $('video'), overlay = $('overlay'), ctx = overlay.getContext('2d');
+const capt = document.createElement('canvas'), cctx = capt.getContext('2d');
+
+let corriendo = false, stream = null, tLoop = null;
+
+// Clases que representan INCUMPLIMIENTO (ajusta según tu modelo)
+const CLASES_MAL = ['no-helmet','no_helmet','no-hardhat','no-vest','no_vest','no-mask','no-goggles','no-gloves','sin-casco','sin-chaleco'];
+// Traducciones para mostrar en pantalla
+const NOMBRES = {
+  'helmet':'Casco','hardhat':'Casco','vest':'Chaleco','safety-vest':'Chaleco',
+  'goggles':'Gafas','glasses':'Gafas','gloves':'Guantes','mask':'Tapabocas',
+  'boots':'Botas','person':'Persona',
+  'no-helmet':'SIN CASCO','no_helmet':'SIN CASCO','no-hardhat':'SIN CASCO',
+  'no-vest':'SIN CHALECO','no_vest':'SIN CHALECO','no-mask':'SIN TAPABOCAS',
+  'no-goggles':'SIN GAFAS','no-gloves':'SIN GUANTES'
+};
+const nombre = c => NOMBRES[c.toLowerCase()] || c;
+const esMal  = c => CLASES_MAL.includes(c.toLowerCase()) || c.toLowerCase().startsWith('no');
+
+$('conf').oninput = e => $('confval').textContent = e.target.value + '%';
+
+$('btn-iniciar').onclick = async () => {
+  const key = $('apikey').value.trim(), mod = $('modelo').value.trim();
+  if (!key || !mod) { msg('Ingresa la API key y el ID del modelo.'); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false
+    });
+  } catch (e) {
+    msg('No se pudo acceder a la cámara. La página debe abrirse por HTTPS y con permiso de cámara.'); return;
+  }
+  video.srcObject = stream;
+  await video.play();
+
+  $('config').style.display = 'none';
+  ['stage','veredicto','barra'].forEach(i => $(i).style.display = i==='stage' ? 'block' : 'flex');
+  $('detalle').style.display = 'flex';
+  overlay.width = video.videoWidth; overlay.height = video.videoHeight;
+
+  corriendo = true;
+  bucle(key, mod);
+};
+
+$('btn-parar').onclick = () => {
+  corriendo = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  ['stage','veredicto','barra','detalle'].forEach(i => $(i).style.display = 'none');
+  $('config').style.display = 'block';
+  msg('');
+};
+
+function msg(t){ $('estado-msg').textContent = t; }
+
+async function bucle(key, mod){
+  const ANCHO_ENVIO = 640; // frame reducido = menor latencia
+  while (corriendo) {
+    const t0 = performance.now();
+    try {
+      // 1. Capturar frame
+      const esc = ANCHO_ENVIO / video.videoWidth;
+      capt.width = ANCHO_ENVIO; capt.height = Math.round(video.videoHeight * esc);
+      cctx.drawImage(video, 0, 0, capt.width, capt.height);
+      const b64 = capt.toDataURL('image/jpeg', 0.6).split(',')[1];
+
+      // 2. Inferencia YOLO hospedada
+      const conf = $('conf').value;
+      const r = await fetch(`https://detect.roboflow.com/${mod}?api_key=${key}&confidence=${conf}&overlap=40`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: b64
+      });
+      if (!r.ok) throw new Error('API ' + r.status);
+      const data = await r.json();
+
+      // 3. Dibujar y evaluar
+      dibujar(data.predictions || [], data.image);
+      evaluar(data.predictions || []);
+
+      const ms = Math.round(performance.now() - t0);
+      $('stats').textContent = `${ms} ms · ${(1000/ms).toFixed(1)} fps`;
+    } catch (e) {
+      $('stats').textContent = 'Error: ' + e.message;
+    }
+    await new Promise(res => setTimeout(res, 150)); // respiro entre frames
+  }
+}
+
+function dibujar(preds, imgDims){
+  const sx = overlay.width  / (imgDims?.width  || capt.width);
+  const sy = overlay.height / (imgDims?.height || capt.height);
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  ctx.font = `600 ${Math.max(14, overlay.width*0.022)}px 'Chakra Petch', sans-serif`;
+  ctx.lineWidth = Math.max(2, overlay.width*0.004);
+
+  for (const p of preds) {
+    const mal = esMal(p.class);
+    const col = mal ? '#ff3b4d' : (p.class.toLowerCase()==='person' ? '#8b98a8' : '#2fd07a');
+    const w = p.width*sx, h = p.height*sy, x = p.x*sx - w/2, y = p.y*sy - h/2;
+
+    ctx.strokeStyle = col; ctx.strokeRect(x, y, w, h);
+    const et = `${nombre(p.class)} ${(p.confidence*100).toFixed(0)}%`;
+    const tw = ctx.measureText(et).width + 12, th = parseInt(ctx.font)*1.5;
+    ctx.fillStyle = col; ctx.fillRect(x, Math.max(0, y-th), tw, th);
+    ctx.fillStyle = '#0d1117'; ctx.fillText(et, x+6, Math.max(0, y-th) + th*0.72);
+  }
+}
+
+function evaluar(preds){
+  const v = $('veredicto'), det = $('detalle');
+  const faltas  = preds.filter(p => esMal(p.class));
+  const equipos = preds.filter(p => !esMal(p.class) && p.class.toLowerCase() !== 'person');
+  const hayPersona = preds.some(p => p.class.toLowerCase() === 'person') || preds.length > 0;
+
+  det.innerHTML = '';
+  const conteo = {};
+  preds.forEach(p => { const n = nombre(p.class); conteo[n] = (conteo[n]||0)+1; });
+  for (const [n, c] of Object.entries(conteo)) {
+    const chip = document.createElement('span');
+    chip.className = 'chip ' + (n.startsWith('SIN') ? 'mal' : 'ok');
+    chip.textContent = c > 1 ? `${n} ×${c}` : n;
+    det.appendChild(chip);
+  }
+
+  v.className = '';
+  if (!hayPersona) {
+    v.classList.add('v-espera');
+    $('v-texto').textContent = 'Sin detección';
+    $('v-sub').textContent = 'Apunte la cámara al operario';
+  } else if (faltas.length > 0) {
+    v.classList.add('v-mal');
+    $('v-texto').textContent = '⚠ No cumple';
+    $('v-sub').textContent = faltas.map(f => nombre(f.class)).join(' · ');
+  } else if (equipos.length > 0) {
+    v.classList.add('v-ok');
+    $('v-texto').textContent = '✔ Cumple';
+    $('v-sub').textContent = 'EPP detectado correctamente';
+  } else {
+    v.classList.add('v-espera');
+    $('v-texto').textContent = 'Verificando…';
+    $('v-sub').textContent = 'Sin EPP visible aún';
+  }
+}
+</script>
+</body>
+</html>
